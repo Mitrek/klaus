@@ -3,6 +3,7 @@ import logging
 import os
 from pathlib import Path
 
+from aiohttp import web
 from dotenv import load_dotenv
 from telegram import Update
 from telegram.constants import ChatAction
@@ -23,6 +24,9 @@ load_dotenv()
 TOKEN = os.environ["TELEGRAM_TOKEN"]
 ALLOWED_USER_ID = int(os.environ["ALLOWED_USER_ID"])
 SKIP_PERMISSIONS = os.getenv("SKIP_PERMISSIONS", "true").lower() == "true"
+KLAUS_API_TOKEN = os.environ["KLAUS_API_TOKEN"]
+
+WEB_CHAT_ID = 0  # fixed session key for webapp requests
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger(__name__)
@@ -141,7 +145,6 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 @guard
 async def cmd_run(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # /run followed by the prompt text (supports newlines pasted after the command)
     prompt = update.message.text[len("/run"):].strip()
     if not prompt:
         await update.message.reply_text("Usage: /run <your prompt>")
@@ -156,11 +159,61 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await _ask_claude(update, context, prompt)
 
 
+# ── HTTP endpoint ─────────────────────────────────────────────────────────────
+
+async def handle_ask(request: web.Request) -> web.Response:
+    if request.headers.get("Authorization") != f"Bearer {KLAUS_API_TOKEN}":
+        return web.Response(status=401, text="Unauthorized")
+
+    try:
+        body = await request.json()
+        prompt = body.get("prompt", "").strip()
+    except Exception:
+        return web.Response(status=400, text="Invalid JSON")
+
+    if not prompt:
+        return web.Response(status=400, text="Missing prompt")
+
+    session = get_session(WEB_CHAT_ID)
+    try:
+        output, new_session_id = await run_claude(
+            prompt,
+            cwd=session["cwd"],
+            session_id=session.get("session_id"),
+        )
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
+
+    if new_session_id:
+        update_session(WEB_CHAT_ID, session_id=new_session_id)
+
+    return web.json_response({"response": output})
+
+
+async def handle_reset(request: web.Request) -> web.Response:
+    if request.headers.get("Authorization") != f"Bearer {KLAUS_API_TOKEN}":
+        return web.Response(status=401, text="Unauthorized")
+    clear_session(WEB_CHAT_ID)
+    return web.json_response({"ok": True})
+
+
+async def start_web_server():
+    app = web.Application()
+    app.router.add_post("/ask", handle_ask)
+    app.router.add_post("/reset", handle_reset)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "localhost", 8000)
+    await site.start()
+    log.info("HTTP server listening on port 8000")
+
+
 # ── main ──────────────────────────────────────────────────────────────────────
 
-def main():
-    app = Application.builder().token(TOKEN).build()
+async def main_async():
+    await start_web_server()
 
+    app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(CommandHandler("cd", cmd_cd))
@@ -170,8 +223,11 @@ def main():
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_message))
 
     log.info("Bot polling…")
-    app.run_polling()
+    async with app:
+        await app.start()
+        await app.updater.start_polling()
+        await asyncio.Event().wait()  # run forever
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main_async())
