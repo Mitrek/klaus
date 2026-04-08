@@ -1,0 +1,16 @@
+# Claude internal files
+.claude/
+.claude.json
+
+# Shell configs
+.bashrc
+.bash_logout
+.profile
+
+# Dependencies
+node_modules/
+venv/
+__pycache__/
+
+# Secrets / sessions
+sessions.json
