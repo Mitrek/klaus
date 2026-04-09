@@ -70,4 +70,6 @@ window = webview.create_window(
     frameless=True,
     js_api=api,
 )
-webview.start()
+
+storage = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.webview_data')
+webview.start(storage_path=storage)

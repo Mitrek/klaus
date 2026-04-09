@@ -293,6 +293,33 @@
 
     .log-back:hover { color: var(--text-mid); }
 
+    /* ── Mic button ── */
+    .mic-btn {
+      position: fixed;
+      bottom: 2.5rem;
+      right: 2rem;
+      width: 48px;
+      height: 48px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      color: var(--text-faint);
+      transition: color 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+    }
+    #screen-input.active .mic-btn { opacity: 1; pointer-events: all; }
+    .mic-btn:hover { color: var(--text-mid); }
+    .mic-btn.recording { color: #d66; animation: mic-pulse 1s ease-in-out infinite; }
+    @keyframes mic-pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
     /* ── Typing indicator ── */
     .typing {
       display: flex;
@@ -378,6 +405,14 @@
 
   <div id="screen-input" class="screen active">
     <textarea id="input-text" placeholder="say it." autofocus spellcheck="false"></textarea>
+    <button class="mic-btn" id="mic-btn" title="Voice input">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+        <line x1="12" y1="19" x2="12" y2="23"/>
+        <line x1="8" y1="23" x2="16" y2="23"/>
+      </svg>
+    </button>
   </div>
 
   <div id="screen-response" class="screen">
@@ -588,6 +623,38 @@
         ta.style.height = ta.scrollHeight + 'px';
       }, 440);
     });
+
+    // ── Voice input ────────────────────────────────────────────────────────
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const micBtn = document.getElementById('mic-btn');
+
+    if (SpeechRecognition) {
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'en-US';
+      recognition.continuous = false;
+      recognition.interimResults = false;
+
+      recognition.onresult = (e) => {
+        const transcript = e.results[0][0].transcript;
+        ta.value += (ta.value ? ' ' : '') + transcript;
+        ta.style.height = 'auto';
+        ta.style.height = ta.scrollHeight + 'px';
+      };
+
+      recognition.onend = () => micBtn.classList.remove('recording');
+      recognition.onerror = () => micBtn.classList.remove('recording');
+
+      micBtn.addEventListener('click', () => {
+        if (micBtn.classList.contains('recording')) {
+          recognition.stop();
+        } else {
+          micBtn.classList.add('recording');
+          recognition.start();
+        }
+      });
+    } else {
+      micBtn.style.display = 'none';
+    }
 
     // ── Restore log on startup ──────────────────────────────────────────────
     window.addEventListener('pywebviewready', async () => {
