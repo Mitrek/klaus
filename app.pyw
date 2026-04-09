@@ -46,6 +46,18 @@ class Api:
         except Exception:
             return False
 
+    def get_log(self) -> list:
+        try:
+            r = requests.get(
+                f"{VPS_URL}/log",
+                headers={"Authorization": f"Bearer {KLAUS_API_TOKEN}"},
+                timeout=10,
+            )
+            r.raise_for_status()
+            return r.json()
+        except Exception:
+            return []
+
 
 api = Api()
 

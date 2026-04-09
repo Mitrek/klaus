@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import os
 from pathlib import Path
@@ -30,6 +31,33 @@ WEB_CHAT_ID = 0  # fixed session key for webapp requests
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger(__name__)
+
+CONV_LOG = Path(__file__).parent / "conversation_log.json"
+
+
+def _read_conv_log() -> list:
+    try:
+        return json.loads(CONV_LOG.read_text())
+    except Exception:
+        return []
+
+
+def _write_conv_log(entries: list):
+    CONV_LOG.write_text(json.dumps(entries, ensure_ascii=False, indent=2))
+
+
+def _append_conv_log(prompt: str, response: str):
+    entries = _read_conv_log()
+    entries.append({"prompt": prompt, "response": response})
+    _write_conv_log(entries)
+
+
+def _clear_conv_log():
+    _write_conv_log([])
+
+
+# Clear log on startup — bot restarted means session is gone
+_clear_conv_log()
 
 
 # ── auth guard ────────────────────────────────────────────────────────────────
@@ -187,6 +215,7 @@ async def handle_ask(request: web.Request) -> web.Response:
     if new_session_id:
         update_session(WEB_CHAT_ID, session_id=new_session_id)
 
+    _append_conv_log(prompt, output)
     return web.json_response({"response": output})
 
 
@@ -194,13 +223,21 @@ async def handle_reset(request: web.Request) -> web.Response:
     if request.headers.get("Authorization") != f"Bearer {KLAUS_API_TOKEN}":
         return web.Response(status=401, text="Unauthorized")
     clear_session(WEB_CHAT_ID)
+    _clear_conv_log()
     return web.json_response({"ok": True})
+
+
+async def handle_log(request: web.Request) -> web.Response:
+    if request.headers.get("Authorization") != f"Bearer {KLAUS_API_TOKEN}":
+        return web.Response(status=401, text="Unauthorized")
+    return web.json_response(_read_conv_log())
 
 
 async def start_web_server():
     app = web.Application()
     app.router.add_post("/ask", handle_ask)
     app.router.add_post("/reset", handle_reset)
+    app.router.add_get("/log", handle_log)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "localhost", 8000)
