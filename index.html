@@ -122,7 +122,8 @@
 
     .response-scroll {
       width: 100%;
-      height: 100%;
+      flex: 1;
+      min-height: 0;
       overflow-y: auto;
       padding: calc(var(--pad-y) * 1.1) var(--pad-x) calc(var(--pad-y) * 1.5);
       scroll-behavior: smooth;
@@ -242,7 +243,7 @@
       cursor: pointer;
       color: var(--text-faint);
       transition: color 0.25s;
-      z-index: 100;
+      z-index: 210;
       display: flex;
       align-items: center;
       justify-content: center;
