@@ -56,7 +56,8 @@ def _clear_conv_log():
     _write_conv_log([])
 
 
-# Clear log on startup — bot restarted means session is gone
+# Clear session and log on startup — bot restarted means session is gone
+clear_session(WEB_CHAT_ID)
 _clear_conv_log()
 
 
